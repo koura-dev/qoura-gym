@@ -4,6 +4,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PropsWithChildren } from "react";
 import { createInitialData } from "@/data/seed/initialData";
@@ -27,6 +28,7 @@ import type {
   Subscription,
 } from "@/domain/models";
 import { initSyncTriggers, notifyLocalWrite } from "@/sync/syncTriggers";
+import { DataLoadErrorScreen } from "@/components/DataLoadErrorScreen";
 import { colors } from "@/theme/tokens";
 
 interface GymDataContextValue {
@@ -66,6 +68,7 @@ export function GymDataProvider({ children }: PropsWithChildren) {
   const [data, setData] = useState(() => createInitialData());
   const [isDataReady, setIsDataReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [dataLoadError, setDataLoadError] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionState>("unknown");
@@ -91,9 +94,9 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         }
       } catch (error) {
         if (active) {
-          setStorageError(
-            error instanceof Error ? error.message : "Local data could not be loaded.",
-          );
+          const message = error instanceof Error ? error.message : "Local data could not be loaded.";
+          setStorageError(message);
+          setDataLoadError(message);
         }
       } finally {
         if (active) {
@@ -106,6 +109,47 @@ export function GymDataProvider({ children }: PropsWithChildren) {
     return () => {
       active = false;
     };
+  }, []);
+
+  const restoreBackup = useCallback(async () => {
+    try {
+      // Read the backup file directly
+      const backupUri = `${FileSystem.documentDirectory}qoura-data.json.bak`;
+      const info = await FileSystem.getInfoAsync(backupUri);
+      if (!info.exists) {
+        setDataLoadError("No backup file found.");
+        return;
+      }
+      const contents = await FileSystem.readAsStringAsync(backupUri);
+      const parsed = JSON.parse(contents);
+      const migrated = migrateQouraData(parsed);
+      assertQouraData(migrated);
+      setData(migrated);
+      // Write the restored data as the new current data
+      await fileLocalDataStore.write(QOURA_DATA_STORE_KEY, migrated);
+      setDataLoadError(null);
+      setStorageError(null);
+    } catch (error) {
+      setDataLoadError(error instanceof Error ? error.message : "Failed to restore backup.");
+    }
+  }, []);
+
+  const retryLoad = useCallback(async () => {
+    setDataLoadError(null);
+    setStorageError(null);
+    try {
+      const stored = await fileLocalDataStore.read<unknown>(QOURA_DATA_STORE_KEY);
+      if (stored !== null) {
+        const migrated = migrateQouraData(stored);
+        assertQouraData(migrated);
+        setData(migrated);
+      }
+      setPersistenceAllowed(true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Local data could not be loaded.";
+      setStorageError(message);
+      setDataLoadError(message);
+    }
   }, []);
 
   // Initialize sync triggers when data is ready
@@ -475,7 +519,13 @@ export function GymDataProvider({ children }: PropsWithChildren) {
 
   return (
     <GymDataContext.Provider value={value}>
-      {isDataReady ? (
+      {dataLoadError ? (
+        <DataLoadErrorScreen
+          message={dataLoadError}
+          onRetry={retryLoad}
+          onRestoreBackup={restoreBackup}
+        />
+      ) : isDataReady ? (
         children
       ) : (
         <View style={styles.loading}>

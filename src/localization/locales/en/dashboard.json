@@ -81,5 +81,9 @@
   "notificationPermissionUnsupported": "Phone notifications are not available on this platform.",
   "notificationPermissionUnknown": "The app will request notification access when a membership nears expiry.",
   "notificationSyncError": "Phone alerts could not be prepared. Check notification permission and device settings, then reopen the app. In-app alerts remain available.",
-  "expiryNotificationChannel": "Membership reminders"
+  "expiryNotificationChannel": "Membership reminders",
+  "dataLoadErrorTitle": "Data could not be loaded",
+  "dataLoadErrorHint": "The stored data appears to be corrupted. Try restoring from backup or retry loading.",
+  "restoreBackup": "Restore from backup",
+  "retry": "Retry"
 }

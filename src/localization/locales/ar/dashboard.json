@@ -81,5 +81,9 @@
   "notificationPermissionUnsupported": "إشعارات الهاتف غير متاحة على هذا النظام.",
   "notificationPermissionUnknown": "سيطلب التطبيق إذن الإشعارات عند اقتراب موعد انتهاء اشتراك.",
   "notificationSyncError": "تعذر تجهيز تنبيهات الهاتف. تحقق من إذن الإشعارات وإعدادات الجهاز، ثم أعد فتح التطبيق. ستظل التنبيهات متاحة داخل التطبيق.",
-  "expiryNotificationChannel": "تنبيهات الاشتراكات"
+  "expiryNotificationChannel": "تنبيهات الاشتراكات",
+  "dataLoadErrorTitle": "تعذر تحميل البيانات",
+  "dataLoadErrorHint": "يبدو أن البيانات المخزنة تالفة. جرب الاستعادة من النسخة الاحتياطية أو أعد المحاولة.",
+  "restoreBackup": "استعادة من النسخة الاحتياطية",
+  "retry": "إعادة المحاولة"
 }
