@@ -11,7 +11,7 @@ import { Text, TextInput } from "@/components/FontText";
 import { ModalKeyboardView } from "@/components/ModalKeyboardView";
 import type { Member, MembershipPlan } from "@/domain/models";
 import { dateInputValue, parseDateInput } from "@/domain/dateInput";
-import { formatNumber, toLatinDigits } from "@/localization/formatNumbers";
+import { formatNumber, normalizePhone, toLatinDigits } from "@/localization/formatNumbers";
 import { getPlanLabel, type Translate } from "@/features/members/memberList";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -77,9 +77,8 @@ export function AddMemberModal({
       return;
     }
 
-    const digits = toLatinDigits(phone).replace(/[^\d]/g, "");
-    const normalizedPhone = digits.startsWith("00") ? digits.slice(2) : digits;
-    if (!/^[1-9]\d{6,14}$/.test(normalizedPhone)) {
+    const normalized = normalizePhone(phone);
+    if (!normalized.isValid) {
       setError(t("memberPhoneRequired"));
       return;
     }
@@ -106,11 +105,8 @@ export function AddMemberModal({
     }
 
     const duplicatePhone = members.some((member) => {
-      const currentDigits = toLatinDigits(member.phone).replace(/[^\d]/g, "");
-      const currentNormalized = currentDigits.startsWith("00")
-        ? currentDigits.slice(2)
-        : currentDigits;
-      return currentNormalized === normalizedPhone;
+      const currentNormalized = normalizePhone(member.phone);
+      return currentNormalized.national === normalized.national;
     });
     if (duplicatePhone) {
       setError(t("duplicatePhone"));
@@ -119,7 +115,7 @@ export function AddMemberModal({
 
     const createError = onCreate(
       trimmedName,
-      `+${normalizedPhone}`,
+      normalized.e164,
       selectedPlanId,
       startDate.toISOString(),
       parsedInitialPayment,

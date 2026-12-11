@@ -11,7 +11,7 @@ import { Text, TextInput } from "@/components/FontText";
 import { ModalKeyboardView } from "@/components/ModalKeyboardView";
 import type { Member, PaymentMethod } from "@/domain/models";
 import { addDaysToDate, dateInputValue, parseDateInput } from "@/domain/dateInput";
-import { formatNumber, toLatinDigits } from "@/localization/formatNumbers";
+import { formatNumber, normalizePhone, toLatinDigits } from "@/localization/formatNumbers";
 import type { Translate } from "@/features/members/memberList";
 import { colors, radii, spacing } from "@/theme/tokens";
 
@@ -89,17 +89,16 @@ export function MemberProfileModals({
   function submit() {
     if (visible === "edit") {
       const trimmedName = name.trim();
-      const digits = toLatinDigits(phone).replace(/[^\d]/g, "");
-      const normalized = digits.startsWith("00") ? digits.slice(2) : digits;
+      const normalized = normalizePhone(phone);
       if (!trimmedName) {
         setError(t("memberNameRequired"));
         return;
       }
-      if (!/^[1-9]\d{6,14}$/.test(normalized)) {
+      if (!normalized.isValid) {
         setError(t("memberPhoneRequired"));
         return;
       }
-      const result = onSaveEdit(trimmedName, `+${normalized}`);
+      const result = onSaveEdit(trimmedName, normalized.e164);
       if (result) {
         setError(t(result));
         return;

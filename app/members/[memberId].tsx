@@ -24,7 +24,7 @@ import {
   type Translate,
 } from "@/features/members/memberList";
 import { useLocale } from "@/localization/LocaleProvider";
-import { formatNumber, toLatinDigits } from "@/localization/formatNumbers";
+import { formatNumber, normalizePhone, toLatinDigits } from "@/localization/formatNumbers";
 import { colors, fontFamilies, radii, spacing } from "@/theme/tokens";
 import { useResponsiveLayout } from "@/theme/useResponsiveLayout";
 
@@ -405,14 +405,14 @@ export default function MemberProfileScreen() {
   }
 
   async function openWhatsAppMessage(message: string) {
-    const phone = toLatinDigits(profileMember.phone).replace(/[^\d]/g, "");
-    if (!/^[1-9]\d{6,14}$/.test(phone)) {
+    const normalized = normalizePhone(profileMember.phone);
+    if (!normalized.isValid) {
       Alert.alert(t("messageMember"), t("noPhoneWhatsApp"));
       return;
     }
 
     try {
-      await Linking.openURL(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`);
+      await Linking.openURL(`https://wa.me/${normalized.national}?text=${encodeURIComponent(message)}`);
     } catch (error) {
       console.error("Could not open WhatsApp for member message.", error);
       Alert.alert(t("messageMember"), t("whatsappOpenError"));

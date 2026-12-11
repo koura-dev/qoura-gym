@@ -158,6 +158,62 @@ test("creates and parses canonical offline member QR payloads", () => {
   assert.throws(() => createMemberQrPayload("  "), /Member ID is required/);
 });
 
+test("normalizes and validates Egyptian phone numbers", () => {
+  const { normalizePhone, isValidEgyptianPhone } = require("../src/localization/formatNumbers.ts");
+
+  // Leading 0 (Egyptian format)
+  const n1 = normalizePhone("01012345678");
+  assert.equal(n1.isValid, true);
+  assert.equal(n1.e164, "+201012345678");
+  assert.equal(n1.national, "1012345678");
+
+  // E.164 format
+  const n2 = normalizePhone("+201012345678");
+  assert.equal(n2.isValid, true);
+  assert.equal(n2.e164, "+201012345678");
+  assert.equal(n2.national, "1012345678");
+
+  // Country code without +
+  const n3 = normalizePhone("201012345678");
+  assert.equal(n3.isValid, true);
+  assert.equal(n3.e164, "+201012345678");
+  assert.equal(n3.national, "1012345678");
+
+  // Double-zero prefix
+  const n4 = normalizePhone("00201012345678");
+  assert.equal(n4.isValid, true);
+  assert.equal(n4.e164, "+201012345678");
+  assert.equal(n4.national, "1012345678");
+
+  // National without leading 0
+  const n5 = normalizePhone("1012345678");
+  assert.equal(n5.isValid, true);
+  assert.equal(n5.e164, "+201012345678");
+  assert.equal(n5.national, "1012345678");
+
+  // All Egyptian mobile prefixes
+  assert.equal(isValidEgyptianPhone("01012345678"), true); // 10
+  assert.equal(isValidEgyptianPhone("01112345678"), true); // 11
+  assert.equal(isValidEgyptianPhone("01212345678"), true); // 12
+  assert.equal(isValidEgyptianPhone("01512345678"), true); // 15
+
+  // Invalid: wrong prefix
+  assert.equal(isValidEgyptianPhone("01312345678"), false);
+  assert.equal(isValidEgyptianPhone("01912345678"), false);
+
+  // Invalid: too short
+  assert.equal(isValidEgyptianPhone("010123456"), false);
+  assert.equal(isValidEgyptianPhone("010123456789"), false);
+
+  // Invalid: landline prefix
+  assert.equal(isValidEgyptianPhone("0212345678"), false);
+
+  // Arabic/Indic digits
+  const n6 = normalizePhone("٠١٠١٢٣٤٥٦٧٨");
+  assert.equal(n6.isValid, true);
+  assert.equal(n6.e164, "+201012345678");
+});
+
 
 
 test("starts with empty operational data and valid offline settings", () => {
