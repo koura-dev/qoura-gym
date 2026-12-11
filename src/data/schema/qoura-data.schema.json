@@ -1,0 +1,355 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://qoura.app/schemas/qoura-data.schema.json",
+  "title": "Qoura offline data",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "gym",
+    "members",
+    "membershipPlans",
+    "subscriptions",
+    "freezePeriods",
+    "payments",
+    "expenses",
+    "attendance",
+    "notifications",
+    "settings"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 3
+    },
+    "gym": {
+      "$ref": "#/$defs/gym"
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/member"
+      }
+    },
+    "membershipPlans": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/membershipPlan"
+      }
+    },
+    "subscriptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/subscription"
+      }
+    },
+    "freezePeriods": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/freezePeriod"
+      }
+    },
+    "payments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/payment"
+      }
+    },
+    "expenses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/expense"
+      }
+    },
+    "attendance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attendance"
+      }
+    },
+    "notifications": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/notification"
+      }
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "dateTime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "gym": {
+      "type": "object",
+      "required": ["id", "name", "currency", "createdAt", "updatedAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/dateTime"
+        }
+      },
+      "additionalProperties": false
+    },
+    "member": {
+      "type": "object",
+      "required": ["id", "memberNumber", "name", "phone", "joinedAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "memberNumber": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "joinedAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "archivedAt": {
+          "$ref": "#/$defs/dateTime"
+        }
+      },
+      "additionalProperties": false
+    },
+    "membershipPlan": {
+      "type": "object",
+      "required": ["id", "code", "name", "durationDays", "price", "isActive"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "code": {
+          "enum": ["monthly", "quarterly", "yearly", "custom"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "durationDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0
+        },
+        "isActive": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "subscription": {
+      "type": "object",
+      "required": ["id", "memberId", "planId", "startsAt", "endsAt", "price", "status"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "memberId": {
+          "$ref": "#/$defs/id"
+        },
+        "planId": {
+          "$ref": "#/$defs/id"
+        },
+        "startsAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "endsAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "price": {
+          "type": "number",
+          "minimum": 0
+        },
+        "status": {
+          "enum": ["active", "expiring", "expired", "frozen"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "freezePeriod": {
+      "type": "object",
+      "required": ["id", "subscriptionId", "startsAt", "endsAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "subscriptionId": {
+          "$ref": "#/$defs/id"
+        },
+        "startsAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "endsAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "payment": {
+      "type": "object",
+      "required": ["id", "memberId", "subscriptionId", "amount", "method", "paidAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "memberId": {
+          "$ref": "#/$defs/id"
+        },
+        "subscriptionId": {
+          "$ref": "#/$defs/id"
+        },
+        "amount": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "method": {
+          "enum": ["cash", "card", "transfer", "other"]
+        },
+        "paidAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "expense": {
+      "type": "object",
+      "required": ["id", "amount", "category", "occurredAt"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "amount": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "category": {
+          "type": "string"
+        },
+        "occurredAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "attendance": {
+      "type": "object",
+      "required": ["id", "memberId", "checkedInAt", "source"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "memberId": {
+          "$ref": "#/$defs/id"
+        },
+        "checkedInAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "source": {
+          "enum": ["qr", "manual"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "notification": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "memberId",
+        "subscriptionId",
+        "expiresAt",
+        "createdAt",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "const": "membership_expiring"
+        },
+        "memberId": {
+          "$ref": "#/$defs/id"
+        },
+        "subscriptionId": {
+          "$ref": "#/$defs/id"
+        },
+        "expiresAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/dateTime"
+        },
+        "status": {
+          "enum": ["new", "read"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "required": [
+        "locale",
+        "direction",
+        "numberingSystem",
+        "reminderDaysBeforeExpiry",
+        "weeklyReminderEnabled"
+      ],
+      "properties": {
+        "locale": {
+          "enum": ["ar", "en"]
+        },
+        "direction": {
+          "enum": ["rtl", "ltr"]
+        },
+        "numberingSystem": {
+          "const": "latn"
+        },
+        "reminderDaysBeforeExpiry": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weeklyReminderEnabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
