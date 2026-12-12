@@ -61,7 +61,9 @@
       },
       "eas": {
         "projectId": "34b92689-efcf-4ecb-a631-61cac5cf3f34"
-      }
+      },
+      "supabaseUrl": "https://nwvigsifcdxiyzernrtm.supabase.co",
+      "supabaseAnonKey": "sb_publishable_dgwrpLk5RDhXdIe-kVsdcw_vg-pKqbQ"
     }
   }
 }
