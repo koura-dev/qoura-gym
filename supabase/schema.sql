@@ -28,6 +28,9 @@ begin
   return new;
 end $$;
 
+-- Only the trigger runs this; nobody needs to call it through the API.
+revoke all on function public.qoura_stamp_record() from public, anon, authenticated;
+
 drop trigger if exists qoura_stamp_record on public.records;
 create trigger qoura_stamp_record before insert or update on public.records
   for each row execute function public.qoura_stamp_record();
