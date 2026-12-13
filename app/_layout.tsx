@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { GymDataProvider, useGymData } from "@/data/GymDataProvider";
 import { LocaleProvider, useLocale } from "@/localization/LocaleProvider";
 import { PinGateModal } from "@/features/security/PinGateModal";
@@ -197,25 +198,20 @@ function RootStack() {
   );
 }
 
-function AppShell({ fontsReady }: { fontsReady: boolean }) {
-  useEffect(() => {
-    if (!fontsReady) {
-      return;
-    }
+function AppShell() {
+  const { account } = useAuth();
 
-    void SplashScreen.hideAsync().catch((error) => {
-      console.error("Could not hide the native splash screen.", error);
-    });
-  }, [fontsReady]);
-
+  // Remounted per account so one gym's data never carries over to another.
   return (
-    <View style={styles.root}>
-      {fontsReady ? (
-        <StartupAuthGate>
-          <RootStack />
-        </StartupAuthGate>
-      ) : null}
-    </View>
+    <GymDataProvider key={account?.id ?? "local"}>
+      <LocaleProvider>
+        <View style={styles.root}>
+          <StartupAuthGate>
+            <RootStack />
+          </StartupAuthGate>
+        </View>
+      </LocaleProvider>
+    </GymDataProvider>
   );
 }
 
@@ -233,14 +229,25 @@ export default function RootLayout() {
     }
   }, [fontError]);
 
+  const fontsReady = fontsLoaded || fontError !== null;
+
+  useEffect(() => {
+    if (!fontsReady) return;
+    void SplashScreen.hideAsync().catch((error) => {
+      console.error("Could not hide the native splash screen.", error);
+    });
+  }, [fontsReady]);
+
   return (
     <>
       <StatusBar style="light" />
-      <GymDataProvider>
-        <LocaleProvider>
-          <AppShell fontsReady={fontsLoaded || fontError !== null} />
-        </LocaleProvider>
-      </GymDataProvider>
+      <View style={styles.root}>
+        {fontsReady ? (
+          <AuthProvider>
+            <AppShell />
+          </AuthProvider>
+        ) : null}
+      </View>
     </>
   );
 }

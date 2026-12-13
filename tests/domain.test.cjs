@@ -493,3 +493,86 @@ test("generates RTL member and attendance PDF content with safe HTML", () => {
   assert.match(attendanceHtml, /\d{1,2}:\d{2}/);
   assert.match(attendanceHtml, /attendanceSourceQr/);
 });
+
+const { syncOnce, emptySyncState } = require("../src/sync/syncCore.ts");
+
+// In-memory stand-in for the records table, with the same "newest edit wins" rule as schema.sql.
+function fakeCloud() {
+  const rows = new Map();
+  let seq = 0;
+  return {
+    rows,
+    pushes: 0,
+    async pull(cursor) {
+      return structuredClone([...rows.values()].filter((row) => row.seq > cursor).sort((a, b) => a.seq - b.seq).slice(0, 2));
+    },
+    async push(records) {
+      this.pushes += 1;
+      for (const record of records) {
+        const key = `${record.kind}/${record.id}`;
+        const old = rows.get(key);
+        if (old && Date.parse(record.updatedAt) < Date.parse(old.updatedAt)) continue;
+        rows.set(key, structuredClone({ ...record, seq: ++seq }));
+      }
+    },
+  };
+}
+
+function fakeDevice(data) {
+  const device = { data, state: emptySyncState() };
+  device.host = {
+    apply: async (change) => (device.data = change(device.data)),
+    loadState: async () => structuredClone(device.state),
+    saveState: async (state) => { device.state = structuredClone(state); },
+  };
+  return device;
+}
+
+const member = (id, updatedAt, name = id) => ({
+  id, memberNumber: id, name, phone: "01000000000",
+  joinedAt: updatedAt, updatedAt, deletedAt: null,
+});
+
+test("sync moves records between devices and the newest edit wins", async () => {
+  const cloud = fakeCloud();
+  const first = fakeDevice(createInitialData(new Date("2026-01-01T00:00:00Z")));
+  first.data.gym = { ...first.data.gym, name: "Real Gym" };
+  first.data.members = ["a", "b", "c"].map((id) => member(id, "2026-01-02T00:00:00.000Z"));
+  await syncOnce(cloud, first.host);
+
+  // A fresh install has a newer placeholder gym that must not replace the real one.
+  const second = fakeDevice(createInitialData(new Date("2026-02-01T00:00:00Z")));
+  await syncOnce(cloud, second.host);
+  assert.equal(second.data.gym.name, "Real Gym");
+  assert.equal(second.data.members.length, 3);
+  assert.equal(cloud.rows.get("gym/gym-qoura").data.name, "Real Gym");
+
+  second.data = { ...second.data, members: second.data.members.map((m) => m.id === "a" ? member("a", "2026-03-01T00:00:00.000Z", "new") : m) };
+  first.data = { ...first.data, members: first.data.members.map((m) => m.id === "a" ? member("a", "2026-02-15T00:00:00.000Z", "stale") : m) };
+  await syncOnce(cloud, second.host);
+  await syncOnce(cloud, first.host);
+  assert.equal(first.data.members.find((m) => m.id === "a").name, "new");
+});
+
+test("sync with nothing new keeps the same data and uploads nothing", async () => {
+  const cloud = fakeCloud();
+  const device = fakeDevice(createInitialData(now));
+  await syncOnce(cloud, device.host);
+  await syncOnce(cloud, device.host);
+  const data = device.data;
+  const pushes = cloud.pushes;
+  await syncOnce(cloud, device.host);
+  assert.equal(device.data, data);
+  assert.equal(cloud.pushes, pushes);
+});
+
+test("a failed upload is retried on the next sync", async () => {
+  const cloud = fakeCloud();
+  const device = fakeDevice(createInitialData(now));
+  const push = cloud.push;
+  cloud.push = async () => { throw new Error("offline"); };
+  await assert.rejects(syncOnce(cloud, device.host));
+  cloud.push = push;
+  await syncOnce(cloud, device.host);
+  assert.equal(cloud.rows.size, 1);
+});

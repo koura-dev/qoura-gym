@@ -3,8 +3,6 @@ import { Text } from "@/components/FontText";
 import { Ionicons } from "@expo/vector-icons";
 import { colors, radii, spacing } from "@/theme/tokens";
 import { useLocale } from "@/localization/LocaleProvider";
-import * as FileSystem from "expo-file-system/legacy";
-import { fileLocalDataStore, QOURA_DATA_STORE_KEY } from "@/data/storage/FileLocalDataStore";
 
 interface DataLoadErrorScreenProps {
   message: string;

@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { useNetInfo } from "@react-native-community/netinfo";
 import { useRouter } from "expo-router";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AccountCard } from "@/auth/AccountCard";
 import { Text } from "@/components/FontText";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useGymData } from "@/data/GymDataProvider";
@@ -86,6 +87,8 @@ export function SettingsHomeScreen() {
             </Text>
           </View>
         ) : null}
+
+        <AccountCard />
 
         <Pressable
           accessibilityRole="button"

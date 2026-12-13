@@ -4,13 +4,12 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import * as FileSystem from "expo-file-system/legacy";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { PropsWithChildren } from "react";
 import { createInitialData } from "@/data/seed/initialData";
 import { createDueExpiryNotifications } from "@/domain/calculations/expiryNotifications";
 import { migrateQouraData } from "@/data/schema/migrateQouraData";
-import { fileLocalDataStore, QOURA_DATA_STORE_KEY } from "@/data/storage/FileLocalDataStore";
+import { createFileLocalDataStore, QOURA_DATA_STORE_KEY } from "@/data/storage/FileLocalDataStore";
 import { assertQouraData } from "@/domain/validation";
 import { reconcileExpiryReminders } from "@/notifications/expiryReminderScheduler";
 import type { NotificationPermissionState } from "@/notifications/expiryReminderScheduler";
@@ -27,9 +26,11 @@ import type {
   QouraData,
   Subscription,
 } from "@/domain/models";
-import { initSyncTriggers, notifyLocalWrite } from "@/sync/syncTriggers";
+import { useAuth } from "@/auth/AuthProvider";
+import { useCloudSync, type SyncStatus } from "@/sync/useCloudSync";
 import { DataLoadErrorScreen } from "@/components/DataLoadErrorScreen";
 import { colors } from "@/theme/tokens";
+import { LocaleProvider } from "@/localization/LocaleProvider";
 
 interface GymDataContextValue {
   data: QouraData;
@@ -38,6 +39,9 @@ interface GymDataContextValue {
   notificationError: string | null;
   notificationPermission: NotificationPermissionState;
   replaceData: (data: QouraData) => void;
+  syncStatus: SyncStatus;
+  lastSyncedAt: string | null;
+  syncNow: () => Promise<void>;
   updateGym: (gym: Gym) => void;
   updateSettings: (settings: GymSettings) => void;
   addMembershipPlan: (plan: MembershipPlan) => void;
@@ -65,6 +69,11 @@ interface GymDataContextValue {
 const GymDataContext = createContext<GymDataContextValue | null>(null);
 
 export function GymDataProvider({ children }: PropsWithChildren) {
+  const { account } = useAuth();
+  // Keyed on the file name: auth refreshes must not reload the data from disk.
+  const fileName =
+    !account || account.usesOriginalFile ? "qoura-data" : `qoura-data-${account.id}`;
+  const store = useMemo(() => createFileLocalDataStore(fileName), [fileName]);
   const [data, setData] = useState(() => createInitialData());
   const [isDataReady, setIsDataReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
@@ -81,7 +90,7 @@ export function GymDataProvider({ children }: PropsWithChildren) {
     let active = true;
     async function loadLocalData() {
       try {
-        const stored = await fileLocalDataStore.read<unknown>(QOURA_DATA_STORE_KEY);
+        const stored = await store.read<unknown>(QOURA_DATA_STORE_KEY);
         if (stored !== null) {
           const migrated = migrateQouraData(stored);
           assertQouraData(migrated);
@@ -109,36 +118,34 @@ export function GymDataProvider({ children }: PropsWithChildren) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [store]);
 
   const restoreBackup = useCallback(async () => {
     try {
-      // Read the backup file directly
-      const backupUri = `${FileSystem.documentDirectory}qoura-data.json.bak`;
-      const info = await FileSystem.getInfoAsync(backupUri);
-      if (!info.exists) {
+      const parsed = await store.readBackup();
+      if (parsed === null) {
         setDataLoadError("No backup file found.");
         return;
       }
-      const contents = await FileSystem.readAsStringAsync(backupUri);
-      const parsed = JSON.parse(contents);
       const migrated = migrateQouraData(parsed);
       assertQouraData(migrated);
       setData(migrated);
       // Write the restored data as the new current data
-      await fileLocalDataStore.write(QOURA_DATA_STORE_KEY, migrated);
+      await store.write(QOURA_DATA_STORE_KEY, migrated);
+      // Without this, nothing edited after the restore would be saved.
+      setPersistenceAllowed(true);
       setDataLoadError(null);
       setStorageError(null);
     } catch (error) {
       setDataLoadError(error instanceof Error ? error.message : "Failed to restore backup.");
     }
-  }, []);
+  }, [store]);
 
   const retryLoad = useCallback(async () => {
     setDataLoadError(null);
     setStorageError(null);
     try {
-      const stored = await fileLocalDataStore.read<unknown>(QOURA_DATA_STORE_KEY);
+      const stored = await store.read<unknown>(QOURA_DATA_STORE_KEY);
       if (stored !== null) {
         const migrated = migrateQouraData(stored);
         assertQouraData(migrated);
@@ -150,17 +157,42 @@ export function GymDataProvider({ children }: PropsWithChildren) {
       setStorageError(message);
       setDataLoadError(message);
     }
-  }, []);
+  }, [store]);
 
-  // Initialize sync triggers when data is ready
-  useEffect(() => {
-    if (!isDataReady || !persistenceAllowed) return;
-    const cleanup = initSyncTriggers(
-      () => data,
-      (newData) => setData(newData),
-    );
-    return cleanup;
-  }, [isDataReady, persistenceAllowed, data, setData]);
+  const applySync = useCallback(
+    async (change: (current: QouraData) => QouraData) => {
+      let failure: unknown;
+      const next = await new Promise<QouraData>((resolve) => {
+        setData((current) => {
+          try {
+            const changed = change(current);
+            resolve(changed);
+            return changed;
+          } catch (error) {
+            failure = error;
+            resolve(current);
+            return current;
+          }
+        });
+      });
+      if (failure) throw failure;
+      // Save before the sync position moves forward.
+      const write = writeQueue.current
+        .catch(() => undefined)
+        .then(() => store.write(QOURA_DATA_STORE_KEY, next));
+      writeQueue.current = write;
+      await write;
+      return next;
+    },
+    [store],
+  );
+
+  const { syncStatus, lastSyncedAt, syncNow, reset: resetSync } = useCloudSync({
+    ownerId: account?.id ?? null,
+    enabled: isDataReady && persistenceAllowed,
+    data,
+    apply: applySync,
+  });
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
@@ -192,7 +224,7 @@ export function GymDataProvider({ children }: PropsWithChildren) {
     }
     const write = writeQueue.current
       .catch(() => undefined)
-      .then(() => fileLocalDataStore.write(QOURA_DATA_STORE_KEY, data));
+      .then(() => store.write(QOURA_DATA_STORE_KEY, data));
     writeQueue.current = write;
     void write
       .then(() => setStorageError(null))
@@ -201,29 +233,27 @@ export function GymDataProvider({ children }: PropsWithChildren) {
           error instanceof Error ? error.message : "Local data could not be saved.",
         );
       });
-  }, [data, isDataReady, persistenceAllowed]);
+  }, [data, isDataReady, persistenceAllowed, store]);
 
   const replaceData = useCallback((replacement: QouraData) => {
     assertQouraData(replacement);
     setData(replacement);
     setPersistenceAllowed(true);
     setStorageError(null);
-    notifyLocalWrite();
-  }, []);
+    // A restored backup is compared with the cloud again; newer cloud edits win.
+    void resetSync();
+  }, [resetSync]);
   const updateGym = useCallback((gym: Gym) => {
     setData((current) => ({ ...current, gym: { ...gym, updatedAt: new Date().toISOString() } }));
-    notifyLocalWrite();
   }, []);
   const updateSettings = useCallback((settings: GymSettings) => {
     setData((current) => ({ ...current, settings }));
-    notifyLocalWrite();
   }, []);
   const addMembershipPlan = useCallback((plan: MembershipPlan) => {
     setData((current) => ({
       ...current,
       membershipPlans: [...current.membershipPlans, plan],
     }));
-    notifyLocalWrite();
   }, []);
   const updateMembershipPlan = useCallback((updated: MembershipPlan) => {
     setData((current) => ({
@@ -232,7 +262,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         plan.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : plan,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const addMember = useCallback((member: Member, subscription: Subscription) => {
     setData((current) => ({
@@ -240,14 +269,12 @@ export function GymDataProvider({ children }: PropsWithChildren) {
       members: [...current.members, member],
       subscriptions: [...current.subscriptions, subscription],
     }));
-    notifyLocalWrite();
   }, []);
   const addSubscription = useCallback((subscription: Subscription) => {
     setData((current) => ({
       ...current,
       subscriptions: [...current.subscriptions, subscription],
     }));
-    notifyLocalWrite();
   }, []);
   const updateMember = useCallback((updated: Member) => {
     setData((current) => ({
@@ -256,7 +283,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         member.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : member,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const archiveMember = useCallback((memberId: string, archivedAt: string) => {
     const timestamp = new Date().toISOString();
@@ -269,7 +295,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         (notification) => notification.memberId !== memberId,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const updateSubscription = useCallback((updated: Subscription) => {
     setData((current) => ({
@@ -278,35 +303,30 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         subscription.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : subscription,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const addPayment = useCallback((payment: Payment) => {
     setData((current) => ({
       ...current,
       payments: [...current.payments, payment],
     }));
-    notifyLocalWrite();
   }, []);
   const addFreezePeriod = useCallback((period: FreezePeriod) => {
     setData((current) => ({
       ...current,
       freezePeriods: [...current.freezePeriods, period],
     }));
-    notifyLocalWrite();
   }, []);
   const addAttendance = useCallback((record: AttendanceRecord) => {
     setData((current) => ({
       ...current,
       attendance: [...current.attendance, record],
     }));
-    notifyLocalWrite();
   }, []);
   const addExpense = useCallback((expense: Expense) => {
     setData((current) => ({
       ...current,
       expenses: [...current.expenses, expense],
     }));
-    notifyLocalWrite();
   }, []);
   const updateExpense = useCallback((updated: Expense) => {
     setData((current) => ({
@@ -315,7 +335,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         expense.id === updated.id ? { ...updated, updatedAt: new Date().toISOString() } : expense,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deleteExpense = useCallback((expenseId: string) => {
     const timestamp = new Date().toISOString();
@@ -325,7 +344,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         expense.id === expenseId ? { ...expense, deletedAt: timestamp, updatedAt: timestamp } : expense,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deleteMembershipPlan = useCallback((planId: string) => {
     const timestamp = new Date().toISOString();
@@ -335,7 +353,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         plan.id === planId ? { ...plan, deletedAt: timestamp, updatedAt: timestamp } : plan,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deleteSubscription = useCallback((subscriptionId: string) => {
     const timestamp = new Date().toISOString();
@@ -345,7 +362,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         subscription.id === subscriptionId ? { ...subscription, deletedAt: timestamp, updatedAt: timestamp } : subscription,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deletePayment = useCallback((paymentId: string) => {
     const timestamp = new Date().toISOString();
@@ -355,7 +371,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         payment.id === paymentId ? { ...payment, deletedAt: timestamp, updatedAt: timestamp } : payment,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deleteFreezePeriod = useCallback((freezePeriodId: string) => {
     const timestamp = new Date().toISOString();
@@ -365,7 +380,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         period.id === freezePeriodId ? { ...period, deletedAt: timestamp, updatedAt: timestamp } : period,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const deleteAttendance = useCallback((attendanceId: string) => {
     const timestamp = new Date().toISOString();
@@ -375,7 +389,6 @@ export function GymDataProvider({ children }: PropsWithChildren) {
         record.id === attendanceId ? { ...record, deletedAt: timestamp, updatedAt: timestamp } : record,
       ),
     }));
-    notifyLocalWrite();
   }, []);
   const markNotificationRead = useCallback((notificationId: string) => {
     setData((current) => {
@@ -462,6 +475,9 @@ export function GymDataProvider({ children }: PropsWithChildren) {
       notificationError,
       notificationPermission,
       replaceData,
+      syncStatus,
+      lastSyncedAt,
+      syncNow,
       updateGym,
       updateSettings,
       addMembershipPlan,
@@ -508,6 +524,9 @@ export function GymDataProvider({ children }: PropsWithChildren) {
       notificationPermission,
       replaceData,
       storageError,
+      syncStatus,
+      lastSyncedAt,
+      syncNow,
       updateGym,
       updateMember,
       updateMembershipPlan,
@@ -520,11 +539,13 @@ export function GymDataProvider({ children }: PropsWithChildren) {
   return (
     <GymDataContext.Provider value={value}>
       {dataLoadError ? (
-        <DataLoadErrorScreen
-          message={dataLoadError}
-          onRetry={retryLoad}
-          onRestoreBackup={restoreBackup}
-        />
+        <LocaleProvider>
+          <DataLoadErrorScreen
+            message={dataLoadError}
+            onRetry={retryLoad}
+            onRestoreBackup={restoreBackup}
+          />
+        </LocaleProvider>
       ) : isDataReady ? (
         children
       ) : (
