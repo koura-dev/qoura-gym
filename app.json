@@ -1,0 +1,69 @@
+{
+  "expo": {
+    "name": "Qoura",
+    "slug": "qoura-gym-manager",
+    "version": "1.0.0",
+    "icon": "./Icon.png",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./App Brand Logo.png",
+          "imageWidth": 300,
+          "resizeMode": "contain",
+          "backgroundColor": "#050B1A",
+          "dark": {
+            "image": "./App Brand Logo.png",
+            "backgroundColor": "#050B1A"
+          }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "اسمح لتطبيق Qoura باستخدام الكاميرا لمسح رموز QR للأعضاء.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "اسمح لتطبيق Qoura بحفظ صورة بطاقة العضوية في معرض الصور عند طلبك.",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.qourax.qoura"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "34b92689-efcf-4ecb-a631-61cac5cf3f34"
+      },
+      "supabaseUrl": "https://nwvigsifcdxiyzernrtm.supabase.co",
+      "supabaseAnonKey": "sb_publishable_dgwrpLk5RDhXdIe-kVsdcw_vg-pKqbQ"
+    }
+  }
+}
