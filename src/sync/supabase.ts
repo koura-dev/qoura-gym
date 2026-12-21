@@ -1,15 +1,9 @@
 import { AppState, Platform } from "react-native";
 import { createClient } from "@supabase/supabase-js";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 
-const extraUrl = Constants.expoConfig?.extra?.supabaseUrl;
-const extraKey = Constants.expoConfig?.extra?.supabaseAnonKey;
-const envUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const envKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-
-const supabaseUrl = extraUrl ?? envUrl;
-const supabaseAnonKey = extraKey ?? envKey;
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSyncConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
@@ -45,10 +39,8 @@ export function getSupabase() {
 
 export function getConfigDiagnostics() {
   return {
-    hasEnvUrl: Boolean(envUrl),
-    hasEnvKey: Boolean(envKey),
-    hasExtraUrl: Boolean(extraUrl),
-    hasExtraKey: Boolean(extraKey),
+    hasEnvUrl: Boolean(supabaseUrl),
+    hasEnvKey: Boolean(supabaseAnonKey),
     resolvedUrl: supabaseUrl,
     resolvedKey: supabaseAnonKey ? "***" : null,
     isConfigured: isSyncConfigured,
