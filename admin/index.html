@@ -443,9 +443,37 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-  var SUPABASE_URL = "https://nwvigsifcdxiyzernrtm.supabase.co";
-  var SUPABASE_KEY = "sb_publishable_dgwrpLk5RDhXdIe-kVsdcw_vg-pKqbQ";
-  var sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  // Supabase settings are not stored in this file. They are kept in this browser
+  // and asked for once, the first time the page is opened.
+  function readConfig() {
+    return {
+      url: localStorage.getItem("qoura_admin_supabase_url") || "",
+      key: localStorage.getItem("qoura_admin_supabase_key") || ""
+    };
+  }
+  function askConfig() {
+    var url = window.prompt("رابط مشروع Supabase (https://xxxx.supabase.co)", readConfig().url);
+    if (url === null) return false;
+    var key = window.prompt("مفتاح Supabase (publishable / anon key)", readConfig().key);
+    if (key === null) return false;
+    localStorage.setItem("qoura_admin_supabase_url", url.trim());
+    localStorage.setItem("qoura_admin_supabase_key", key.trim());
+    return true;
+  }
+  var cfg = readConfig();
+  if (!cfg.url || !cfg.key) { askConfig(); cfg = readConfig(); }
+  if (!cfg.url || !cfg.key) {
+    document.body.innerHTML =
+      '<div dir="rtl" style="font-family:inherit;padding:24px;line-height:1.9;max-width:640px;margin:0 auto">' +
+      '<h2>إعداد مطلوب</h2>' +
+      '<p>هذه الصفحة محتاجة رابط مشروع Supabase ومفتاحه، وهم مش محفوظين في هذا المتصفح.</p>' +
+      '<p>اضغط الزر وأدخل الرابط والمفتاح مرة واحدة، وهيتحفظوا هنا ومش هتتسأل تاني.</p>' +
+      '<p><button onclick="askConfig() && location.reload()">إدخال الإعدادات</button></p>' +
+      '<p style="color:#888">If you are the admin: this page needs your Supabase project URL and publishable key. They are kept in this browser only.</p>' +
+      '</div>';
+    throw new Error("Supabase settings are missing: enter the project URL and key.");
+  }
+  var sb = supabase.createClient(cfg.url, cfg.key);
 
   var $ = function (id) { return document.getElementById(id); };
   var statusLabel = { pending: "في انتظار الموافقة", active: "مفعل", suspended: "موقوف" };
